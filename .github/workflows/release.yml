@@ -1,0 +1,44 @@
+name: Release Linux x86_64 binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish Linux x86_64 assets
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Check out the tagged source
+        uses: actions/checkout@v4
+
+      - name: Set up Bazelisk
+        uses: bazelbuild/setup-bazelisk@v3
+
+      - name: Build release binaries
+        run: bazel build //:hello_world_c //:hello_world_cpp
+
+      - name: Stage checksummed release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          cp bazel-bin/hello_world_c release-assets/hello_world_c-linux-x86_64
+          cp bazel-bin/hello_world_cpp release-assets/hello_world_cpp-linux-x86_64
+          (
+            cd release-assets
+            sha256sum hello_world_c-linux-x86_64 > hello_world_c-linux-x86_64.sha256
+            sha256sum hello_world_cpp-linux-x86_64 > hello_world_cpp-linux-x86_64.sha256
+          )
+          scripts/release/verify-release-assets.sh release-assets
+
+      - name: Create GitHub Release and upload assets
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*
